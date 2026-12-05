@@ -1,0 +1,5 @@
+﻿Regime_Order,Regime_Name,Period_Label,Start_Date,Duration_Quarters,Dominant_Model,Key_Empirical_Trigger,Policy_and_Cycle_Outcome
+1,Post-Pandemic Recovery & Liquidity,Q1 2021 – Q2 2022,1/1/21,6,RBC & IS-LM (Accommodative),Low interest rates alongside reopening rebound in Services and Industry.,Real GDP and employment recover toward trend; M3 and Q4 HFCE surges drive expansion.
+2,Supply Shock & FX Defense,Q3 2022 – Q3 2024,7/1/22,9,SOE (Managed Float) & AD-AS,Food/Headline CPI surges (SRAS shock) and sharp PHP/USD depreciation in late 2022.,BSP draws down GIR and hikes 91D T-Bill/Lending rates; tight labor market aligns with inflation.
+3,Disinflation & Monetary Easing,Q4 2024 – Q4 2025,10/1/24,5,AD-AS & IS-LM (LM Shift),Headline and Core CPI cool into negative HP cycles as supply pressures fade.,BSP eases policy rates below trend; Q4 remittances and HFCE sustain seasonal output peaks.
+4,External FX Pressure & Softening,Q1 2026 – Q3 2026,1/1/26,3,SOE (Managed Float),Renewed PHP/USD depreciation spike and GIR drawdown in Q3 2026.,Unemployment ticks above trend following 2025 disinflation; reserve buffer absorbs FX volatility.

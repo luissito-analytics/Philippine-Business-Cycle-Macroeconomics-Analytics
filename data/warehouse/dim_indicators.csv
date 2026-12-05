@@ -1,0 +1,35 @@
+﻿indicator_id,indicator_code,indicator_name,domain_group,source_agency,source_file,native_grain,unit_code,aggregation_method,model_tag
+00101,GDP_EXP_TOT,Gross Domestic Product (Expenditure Approach),National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,MULTI
+00102,GDP_HFCE,Household Final Consumption Expenditure,National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,KEYNESIAN
+00103,GDP_GFCE,Government Final Consumption Expenditure,National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,KEYNESIAN
+00104,GDP_GFCF,Gross Fixed Capital Formation,National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,RBC
+00105,GDP_CAP,Gross Capital Formation,National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,RBC
+00106,GDP_EXP,Exports of Goods and Services,National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,SOE
+00107,GDP_IMP,Imports of Goods and Services,National Accounts,PSA,2B5BEXQ1,Q,PHP_M,NATIVE_Q,SOE
+00108,GDP_IND_TOT,Gross Domestic Product / Gross Value Added (Production Approach),National Accounts,PSA,2B5BPRQ1,Q,PHP_M,NATIVE_Q,RBC
+00109,GVA_AGR,"Agriculture, Forestry, and Fishing",National Accounts,PSA,2B5BPRQ1,Q,PHP_M,NATIVE_Q,RBC
+00110,GVA_IND,Industry Sector Gross Value Added,National Accounts,PSA,2B5BPRQ1,Q,PHP_M,NATIVE_Q,RBC
+00111,GVA_SRV,Service Sector Gross Value Added,National Accounts,PSA,2B5BPRQ1,Q,PHP_M,NATIVE_Q,RBC
+00212,LFS_EMPLOYED,Total Employed Persons,Labor,PSA,1B3FKEI1,M,THOUSANDS,AVG_TO_Q,RBC
+00213,LFS_UNEMP_RATE,Unemployment Rate,Labor,PSA,1B3FKEI2,M,PCT,AVG_TO_Q,KEYNESIAN
+00214,LFS_UNDEREMP_RATE,Underemployment Rate,Labor,PSA,1B3FKEI2,M,PCT,AVG_TO_Q,KEYNESIAN
+00215,LFS_LFPR,Labor Force Participation Rate,Labor,PSA,1B3FKEI2,M,PCT,AVG_TO_Q,RBC
+00316,CPI_HEAD,Consumer Price Index - All Items (Headline),Prices,PSA,2M4ACP22,M,INDEX_2018,AVG_TO_Q,KEYNESIAN
+00317,CPI_CORE,Core Consumer Price Index,Prices,PSA,2M4ACP30,M,INDEX_2018,AVG_TO_Q,KEYNESIAN
+00318,CPI_FOOD,Consumer Price Index - Food and Non-Alcoholic Beverages,Prices,PSA,2M4ACP22,M,INDEX_2018,AVG_TO_Q,KEYNESIAN
+00319,CPI_HOUSING,"Consumer Price Index - Housing, Water, Electricity, Gas and other Fuels",Prices,PSA,2M4ACP22,M,INDEX_2018,AVG_TO_Q,KEYNESIAN
+00320,CPI_TRANS,Consumer Price Index - Transport,Prices,PSA,2M4ACP22,M,INDEX_2018,AVG_TO_Q,KEYNESIAN
+00421,RRP_TARGET,BSP Overnight Reverse Repurchase (RRP) Target Rate,Rates,BSP,sdir,M,PCT_PA,AVG_TO_Q,KEYNESIAN
+00422,TBILL_91D,91-Day Treasury Bill Rate,Rates,BTr,GS-Rates_Monthly-2000-Oct2026,M,PCT_PA,AVG_TO_Q,KEYNESIAN
+00423,BANK_LENDING,Commercial Bank Lending Rate,Rates,BSP,sdir,M,PCT_PA,AVG_TO_Q,KEYNESIAN
+00524,M3,Domestic Liquidity (M3),Monetary,BSP,dcs_srf,M,PHP_M,EOP_TO_Q,KEYNESIAN
+00525,DC_GOV_NET,Net Claims on Central Government,Monetary,BSP,dcs_srf,M,PHP_M,EOP_TO_Q,KEYNESIAN
+00526,DC_PRIVATE,Claims on Private Sector,Monetary,BSP,dcs_srf,M,PHP_M,EOP_TO_Q,KEYNESIAN
+00627,NFA,Net Foreign Assets (Depository Corporations Survey),External,BSP,dcs_srf,M,PHP_M,EOP_TO_Q,SOE
+00628,FX_AVG,Peso-Dollar Exchange Rate - Monthly Average,External,BSP,pesodollar,M,PHP_USD,AVG_TO_Q,SOE
+00629,FX_EOP,Peso-Dollar Exchange Rate - End of Period,External,BSP,pesodollar,M,PHP_USD,EOP_TO_Q,SOE
+00630,REM_CASH,Overseas Filipinos' Cash Remittances,External,BSP,ofwp,M,USD_M,SUM_TO_Q,SOE
+00631,BOP_OVERALL,Balance of Payments - Overall Position,External,BSP,bop_pos,M,USD_M,SUM_TO_Q,SOE
+00632,BOP_CA,Balance of Payments - Current Account Balance,External,BSP,Table1,Q,USD_M,NATIVE_Q,SOE
+00633,BOP_FA,Balance of Payments - Financial Account Balance,External,BSP,Table1,Q,USD_M,NATIVE_Q,SOE
+00634,GIR,Gross International Reserves,External,BSP,gir,M,USD_M,EOP_TO_Q,SOE
