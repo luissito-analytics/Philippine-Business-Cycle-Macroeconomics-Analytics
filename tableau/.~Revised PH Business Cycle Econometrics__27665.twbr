@@ -8732,13 +8732,13 @@
       <simple-id uuid='{F8C3826E-D999-4EA8-802A-A3EFDEE2CBC8}' />
     </dashboard>
   </dashboards>
-  <windows pres-mode='true' show-side-pane='false' source-height='93'>
-    <window class='dashboard' maximized='true' name='0 - Homepage'>
+  <windows show-side-pane='false' source-height='93'>
+    <window class='dashboard' name='0 - Homepage'>
       <viewpoints />
-      <active id='-1' />
+      <active id='23' />
       <simple-id uuid='{6A7FAB9A-79B0-4EB2-997E-9F002200B779}' />
     </window>
-    <window class='dashboard' name='1 - Methodological Validation'>
+    <window class='dashboard' maximized='true' name='1 - Methodological Validation'>
       <viewpoints>
         <viewpoint name='View 1 - HP vs MA4 Cycle'>
           <zoom type='entire-view' />
@@ -8746,7 +8746,7 @@
         <viewpoint name='View 2 - Benchmark Scorecard' />
         <viewpoint name='View 2B - Numeric Inspection' />
       </viewpoints>
-      <active id='-1' />
+      <active id='96' />
       <simple-id uuid='{9B71EA96-D60E-4B24-859E-33D89B27EB3B}' />
     </window>
     <window class='dashboard' name='2 - Empirical Stylized Facts'>
@@ -8757,7 +8757,7 @@
           <zoom type='entire-view' />
         </viewpoint>
       </viewpoints>
-      <active id='-1' />
+      <active id='87' />
       <simple-id uuid='{FA201C9F-E251-45A9-9C46-3ED807BCF2D5}' />
     </window>
     <window class='dashboard' name='3 - Testing Macro Frameworks'>
@@ -8766,7 +8766,7 @@
           <zoom type='entire-view' />
         </viewpoint>
       </viewpoints>
-      <active id='-1' />
+      <active id='123' />
       <simple-id uuid='{EFF077C5-A878-4398-89B2-DE5A2B04F8F1}' />
     </window>
     <window class='dashboard' name='4 - Model Fit Synthesis &amp; Verdict'>
