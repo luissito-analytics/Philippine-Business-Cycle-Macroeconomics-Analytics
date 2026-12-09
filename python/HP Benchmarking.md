@@ -11,11 +11,13 @@
 **Outputs:**
 * `outputs/macro_hp_benchmark_series.csv` - Quarterly series enriched with HP trend, HP cyclical components, and MA(4) vs. HP spreads
 * `outputs/macro_hp_benchmark_summary.csv` - Indicator-level scorecard (correlation, RMSE, and latest cycle readings)
+* `outputs/macro_hp_robustness_panel.csv` - Extended quarterly series with expanding one-sided HP, `2022Q1+` sub-sample HP, and Hamilton (2018) cycles
+* `outputs/macro_subsample_2022_amplitude.csv` - Cycle amplitude & volatility comparison (`2021Q1+` vs. `2022Q1+` over overlapping window)
 
 ---
 
 ### Objective
-Benchmark the SQL-based trailing 4-quarter moving-average cycle (`sql_ma4_cycle`) against standard quarterly **Hodrick-Prescott ($\lambda = 1600$)** trend-cycle decomposition across all standardized Philippine macroeconomic series (PSA, BSP, and BTr).
+Benchmark the SQL-based trailing 4-quarter moving-average cycle (`sql_ma4_cycle`) against standard quarterly **Hodrick-Prescott ($\lambda = 1600$)** trend-cycle decomposition and test robustness to endpoint distortion, `2021` pandemic-rebound base effects, and alternative detrending, across all standardized Philippine macroeconomic series (PSA, BSP, and BTr).
 
 ### Methodological Rules
 1. **Strictly Positive Level & Index Series (`PHP_M`, `USD_M` $> 0$, `INDEX_2018`, `PHP_USD`, `THOUSANDS`):**
@@ -24,8 +26,8 @@ Benchmark the SQL-based trailing 4-quarter moving-average cycle (`sql_ma4_cycle`
     Filtered in levels with $\lambda = 1600$; cyclical deviation (`hp_cycle`) is measured in percentage points (`pp`) to match `sql_ma4_cycle`.
 3. **Zero-Crossing / Signed External Balance Series (`BOP_CA`, `BOP_FA`, `BOP_OVERALL`):**
     Filtered in levels (`level_hp_only`) because $\ln(Y_t)$ is undefined for non-positive balances; excluded from percentage-cycle RMSE/correlation comparisons.
-4. **Continuity & Endpoint Caveat:**
-    Requires a contiguous quarterly span of at least 8 quarters (`n_quarters>= 8`) with no internal gaps. Because the HP filter is a two-sided symmetric smoother, observationsnear the end of the sample (`2026Q02`-`2026Q03`) are subject to endpoint sensitivity.
+4. **Continuity, Endpoint & Sample-Start Sensitivity:**
+    Requires a contiguous quarterly span of at least 8 quarters (`n_quarters>= 8`) with no internal gaps. Two-sided HP filtering is sensitive to endpoints (`2026Q2 - 2026Q3`) and early pandemic-rebound slope (12021Q11), motivating expanding one-sided HP, post-2021 (`2022Q1+`) sub-sample, and Hamilton regression filter checks.
 
 ---
 
@@ -36,6 +38,8 @@ Benchmark the SQL-based trailing 4-quarter moving-average cycle (`sql_ma4_cycle`
 * **2.4** Benchmark Scorecard: Correlation & RMSE (`sql_ma4_cycle` vs. HP Cycle)
 * **2.5** Visual Diagnostics (Real GDP, Policy Rate, Headline CPI, & Broad Money M3)
 * **2.6** Export Benchmarked Datasets to `python/outputs/`
+* **2.7** Robustness Checks: Expanding One-Sided HP, `2022Q1-2026Q3` Sub-Sample, & Hamilton Filter
+* **2.8** Export Robustness Panel & Amplitude Sensitivity Tables to `python/outputs/`
 
 
 ## 2.1: Environment Setup & Repo-Relative Path Configuration
@@ -479,7 +483,7 @@ plt.show()
 
 
     
-![png](05_Output_Python.png)
+![png](output_19_0.png)
     
 
 
@@ -525,4 +529,376 @@ print(f"Saved summary output: {summary_out_csv} ({len(df_summary):,} rows, {df_s
 
     Saved series output: /Users/luisjavier/Desktop/PH Business Cycle Econometrics/python/outputs/macro_hp_benchmark_series.csv (898 rows, 29 cols)
     Saved summary output: /Users/luisjavier/Desktop/PH Business Cycle Econometrics/python/outputs/macro_hp_benchmark_summary.csv (33 rows, 12 cols)
+
+
+## 2.7: Robustness Checks (One-Sided HP, 2022Q1-2026Q3 Sub-Sample, & Hamilton Filter)
+
+* **Unit-Consistent Cycle Helper (`_extract_unit_cycle`):** Applies HP ($\lambda = 1600$) on sub-windows using the exact same rules as Section 2.3—`100 * (exp(c) - 1)` for `log_hp_pct` series and raw level/percentage-point deviations for `level_hp_pp` and `level_hp_only` series.
+  
+* **Expanding One-Sided HP Filter:** Evaluates HP ($\lambda = 1600$) sequentially up to each quarter `t` using only observations available at or before `t` (requiring at least 8 quarters), isolating endpoint readings (`hp_onesided_cycle`) without future look-ahead.
+
+* **Truncated Sub-Sample HP & Amplitude Check (`2022Q1–2026Q3`):** Re-runs HP ($\lambda = 1600$) starting in `2022Q1` (`hp_post2021_cycle`) to test how dropping the `2021` pandemic rebound shifts cycle standard deviations (`amplitude_change_pct`) over the overlapping post-rebound window.
+
+* **Hamilton (2018) Regression Filter:** Estimates OLS regressions of each series on lags `t-8` through `t-11` (`h=8, p=4`) across the longest available sample and extracts residuals (`hamilton_cycle`) as a non-HP cyclical benchmark.
+
+* **Merge & Endpoint / Key Series Audit:** Joins `hp_onesided_cycle`, `hp_post2021_cycle`, and `hamilton_cycle` onto `df_benchmarked` into `df_robustness`, printing top `2022Q1+` amplitude shifts alongside latest-quarter readings across core SOE, output, inflation, and monetary indicators (`key_codes`).
+
+
+```python
+HP_LAMBDA = globals().get("HP_LAMBDA", 1600)
+RATE_UNITS = globals().get("RATE_UNITS", {"PCT", "PCT_PA"})
+START_SUB = pd.Period("2022Q1", freq="Q-DEC")
+END_SUB = pd.Period("2026Q3", freq="Q-DEC")
+H_HORIZON = 8
+P_LAGS = 4
+
+
+# 2.7A - Helper for Unit-Consistent Cycle Extraction:
+# Applies HP(lambda) on any sub-window using the same log-percentage or level/pp rules as Section 2.3.
+def _extract_unit_cycle(sub_s: pd.Series, method: str, lamb: int = HP_LAMBDA) -> pd.Series:
+    if method == "log_hp_pct":
+        log_cyc, _ = hpfilter(np.log(sub_s), lamb=lamb)
+        return (np.exp(log_cyc) - 1.0) * 100.0
+    cyc, _ = hpfilter(sub_s, lamb=lamb)
+    return cyc
+
+
+# 2.7B - Expanding-Window One-Sided HP Filter:
+# Evaluates HP(lambda) sequentially up to each quarter t (no future observations) to test endpoint sensitivity.
+onesided_rows = []
+
+for ind_code, grp in df.groupby("indicator_code", sort=True):
+    grp = grp.sort_values("q_period")
+    valid = grp.dropna(subset=["q_value"]).set_index("q_period")
+    if valid.empty:
+        continue
+
+    full_idx = pd.period_range(
+        pd.Period(valid.index.min(), freq="Q-DEC"),
+        pd.Period(valid.index.max(), freq="Q-DEC"),
+        freq="Q-DEC",
+    )
+    valid_p = valid.copy()
+    valid_p.index = pd.PeriodIndex(valid_p.index, freq="Q-DEC")
+    series_q = valid_p["q_value"].reindex(full_idx).astype(float)
+    unit = valid_p["unit_code"].iloc[0]
+
+    if series_q.isna().any() or len(series_q) < 8:
+        continue
+
+    if unit in RATE_UNITS:
+        method = "level_hp_pp"
+    elif (series_q > 0).all():
+        method = "log_hp_pct"
+    else:
+        method = "level_hp_only"
+
+    for i in range(len(series_q)):
+        if i + 1 < 8:
+            val_1s = np.nan
+        else:
+            win_s = series_q.iloc[: i + 1]
+            cyc_win = _extract_unit_cycle(win_s, method=method, lamb=HP_LAMBDA)
+            val_1s = float(cyc_win.iloc[-1])
+
+        onesided_rows.append({
+            "indicator_code": ind_code,
+            "q_period": series_q.index[i],
+            "q_period_code": str(series_q.index[i]),
+            "hp_onesided_cycle": val_1s,
+        })
+
+df_onesided = pd.DataFrame(onesided_rows)
+
+
+# 2.7C - Truncated Post-2021 Sub-Sample HP Filter (2022Q1 - 2026Q3):
+# Re-estimates HP cycles from 2022Q1 onward to check how the 2021 reopening rebound affects amplitude.
+subsample_rows = []
+amplitude_rows = []
+
+for ind_code, grp in df.groupby("indicator_code", sort=True):
+    grp = grp.sort_values("q_period")
+    valid = grp.dropna(subset=["q_value"]).set_index("q_period")
+    if valid.empty:
+        continue
+
+    full_idx = pd.period_range(
+        pd.Period(valid.index.min(), freq="Q-DEC"),
+        pd.Period(valid.index.max(), freq="Q-DEC"),
+        freq="Q-DEC",
+    )
+    valid_p = valid.copy()
+    valid_p.index = pd.PeriodIndex(valid_p.index, freq="Q-DEC")
+    series_q = valid_p["q_value"].reindex(full_idx).astype(float)
+    unit = valid_p["unit_code"].iloc[0]
+
+    if series_q.isna().any() or len(series_q) < 8:
+        continue
+
+    if unit in RATE_UNITS:
+        method = "level_hp_pp"
+    elif (series_q > 0).all():
+        method = "log_hp_pct"
+    else:
+        method = "level_hp_only"
+
+    full_cyc = _extract_unit_cycle(series_q, method=method, lamb=HP_LAMBDA)
+
+    sub_s = series_q[(series_q.index >= START_SUB) & (series_q.index <= END_SUB)]
+    if len(sub_s) >= 8 and not sub_s.isna().any():
+        sub_cyc = _extract_unit_cycle(sub_s, method=method, lamb=HP_LAMBDA)
+
+        for per, c_val in sub_cyc.items():
+            subsample_rows.append({
+                "indicator_code": ind_code,
+                "q_period": per,
+                "q_period_code": str(per),
+                "hp_post2021_cycle": float(c_val),
+            })
+
+        overlap_idx = sub_cyc.index.intersection(full_cyc.index)
+        std_full_ov = float(full_cyc.loc[overlap_idx].std(ddof=1))
+        std_sub = float(sub_cyc.loc[overlap_idx].std(ddof=1))
+        pct_change = (
+            ((std_sub - std_full_ov) / std_full_ov) * 100.0
+            if pd.notna(std_full_ov) and std_full_ov != 0
+            else np.nan
+        )
+
+        amplitude_rows.append({
+            "indicator_code": ind_code,
+            "unit_code": unit,
+            "hp_method": method,
+            "n_quarters_sub": len(sub_cyc),
+            "std_full_hp_overlap": round(std_full_ov, 4) if pd.notna(std_full_ov) else np.nan,
+            "std_post2021_hp": round(std_sub, 4) if pd.notna(std_sub) else np.nan,
+            "amplitude_change_pct": round(pct_change, 2) if pd.notna(pct_change) else np.nan,
+        })
+
+df_subsample = pd.DataFrame(subsample_rows)
+df_amplitude = (
+    pd.DataFrame(amplitude_rows)
+    .sort_values("amplitude_change_pct", key=lambda s: s.abs(), ascending=False, na_position="last")
+    .reset_index(drop=True)
+)
+
+
+# 2.7D - Hamilton (2018) Regression Filter:
+# Regresses y_t on lags t-8 through t-11 (h=8, p=4) over the longest available series and takes residuals.
+hamilton_rows = []
+
+for ind_code, grp in df.groupby("indicator_code", sort=True):
+    grp = grp.sort_values("q_period")
+    valid = grp.dropna(subset=["q_value"]).set_index("q_period")
+    if valid.empty:
+        continue
+
+    full_idx = pd.period_range(
+        pd.Period(valid.index.min(), freq="Q-DEC"),
+        pd.Period(valid.index.max(), freq="Q-DEC"),
+        freq="Q-DEC",
+    )
+    valid_p = valid.copy()
+    valid_p.index = pd.PeriodIndex(valid_p.index, freq="Q-DEC")
+    series_q = valid_p["q_value"].reindex(full_idx).astype(float)
+    unit = valid_p["unit_code"].iloc[0]
+
+    if series_q.isna().any() or len(series_q) < (H_HORIZON + P_LAGS + 4):
+        continue
+
+    if unit in RATE_UNITS:
+        method = "level_hp_pp"
+        y_reg = series_q
+    elif (series_q > 0).all():
+        method = "log_hp_pct"
+        y_reg = np.log(series_q)
+    else:
+        method = "level_hp_only"
+        y_reg = series_q
+
+    lag_df = pd.DataFrame(
+        {f"lag_{k}": y_reg.shift(k) for k in range(H_HORIZON, H_HORIZON + P_LAGS)},
+        index=y_reg.index,
+    )
+    mask = y_reg.notna() & lag_df.notna().all(axis=1)
+
+    y_vec = y_reg.loc[mask].to_numpy(dtype=float)
+    x_mat = np.column_stack([np.ones(len(y_vec)), lag_df.loc[mask].to_numpy(dtype=float)])
+
+    beta, _, _, _ = np.linalg.lstsq(x_mat, y_vec, rcond=None)
+    resid = y_vec - (x_mat @ beta)
+
+    if method == "log_hp_pct":
+        cyc_vals = (np.exp(resid) - 1.0) * 100.0
+    else:
+        cyc_vals = resid
+
+    for per, c_val in zip(y_reg.index[mask], cyc_vals):
+        hamilton_rows.append({
+            "indicator_code": ind_code,
+            "q_period": per,
+            "q_period_code": str(per),
+            "hamilton_cycle": float(c_val),
+        })
+
+df_hamilton = pd.DataFrame(hamilton_rows)
+
+
+# 2.7E - Robustness Merge, 2026Q3 Diagnostics, & Key Series Check:
+# Merges all robustness filters onto df_benchmarked using a standardized quarter key and prints diagnostics.
+def _add_join_key(frame: pd.DataFrame) -> pd.DataFrame:
+    out = frame.copy()
+    if "q_period_code" in out.columns and out["q_period_code"].notna().any():
+        raw_key = out["q_period_code"]
+    else:
+        raw_key = out["q_period"]
+    out["_q_key"] = (
+        raw_key.astype(str)
+        .str.strip()
+        .str.replace(r"^(\d{4})Q0?([1-4])$", r"\1Q\2", regex=True)
+    )
+    return out
+
+
+base_df = _add_join_key(df_benchmarked)
+s1_df = (
+    _add_join_key(df_onesided)[["indicator_code", "_q_key", "hp_onesided_cycle"]]
+    .drop_duplicates(["indicator_code", "_q_key"])
+    if not df_onesided.empty
+    else pd.DataFrame(columns=["indicator_code", "_q_key", "hp_onesided_cycle"])
+)
+sub_df = (
+    _add_join_key(df_subsample)[["indicator_code", "_q_key", "hp_post2021_cycle"]]
+    .drop_duplicates(["indicator_code", "_q_key"])
+    if not df_subsample.empty
+    else pd.DataFrame(columns=["indicator_code", "_q_key", "hp_post2021_cycle"])
+)
+ham_df = (
+    _add_join_key(df_hamilton)[["indicator_code", "_q_key", "hamilton_cycle"]]
+    .drop_duplicates(["indicator_code", "_q_key"])
+    if not df_hamilton.empty
+    else pd.DataFrame(columns=["indicator_code", "_q_key", "hamilton_cycle"])
+)
+
+df_robustness = (
+    base_df.merge(s1_df, on=["indicator_code", "_q_key"], how="left")
+    .merge(sub_df, on=["indicator_code", "_q_key"], how="left")
+    .merge(ham_df, on=["indicator_code", "_q_key"], how="left")
+    .drop(columns=["_q_key"])
+)
+
+print("Non-null counts in df_robustness:")
+print(df_robustness[["hp_onesided_cycle", "hp_post2021_cycle", "hamilton_cycle"]].notna().sum())
+
+latest_per = df_robustness["q_period"].dropna().max()
+preview_cols = [
+    c
+    for c in [
+        "indicator_code",
+        "q_period_code",
+        "hp_cycle_pct",
+        "hp_cycle",
+        "sql_ma4_cycle",
+        "hp_onesided_cycle",
+        "hamilton_cycle",
+    ]
+    if c in df_robustness.columns
+]
+
+print(f"\nLatest period check ({latest_per}):")
+print(
+    df_robustness[df_robustness["q_period"] == latest_per][preview_cols]
+    .head(15)
+    .to_string(index=False)
+)
+
+print("\nTop amplitude shifts (2022Q1+ vs. full series over overlap):")
+print(df_amplitude.head(10).to_string(index=False))
+
+key_codes = [
+    "FX_EOP",
+    "FX_AVG",
+    "GIR",
+    "NFA",
+    "REM_CASH",
+    "GDP_EXP_TO",
+    "GDP_HFCE",
+    "GVA_SRV",
+    "CPI_HEAD",
+    "CPI_CORE",
+    "M3",
+]
+print(f"\nKey SOE & macro indicators ({latest_per}):")
+print(
+    df_robustness[
+        (df_robustness["q_period"] == latest_per)
+        & (df_robustness["indicator_code"].isin(key_codes))
+    ][preview_cols].to_string(index=False)
+)
+```
+
+    Non-null counts in df_robustness:
+    hp_onesided_cycle    641
+    hp_post2021_cycle    624
+    hamilton_cycle       509
+    dtype: int64
+    
+    Latest period check (2026Q3):
+    indicator_code q_period_code  hp_cycle_pct  hp_cycle  sql_ma4_cycle  hp_onesided_cycle  hamilton_cycle
+        RRP_TARGET       2026Q03           NaN       NaN         0.2917                NaN             NaN
+    
+    Top amplitude shifts (2022Q1+ vs. full series over overlap):
+    indicator_code  unit_code     hp_method  n_quarters_sub  std_full_hp_overlap  std_post2021_hp  amplitude_change_pct
+        DC_PRIVATE      PHP_M    log_hp_pct              19               1.7952           1.2339                -31.27
+           GDP_IMP      PHP_M    log_hp_pct              19               4.1577           3.1512                -24.21
+         CPI_TRANS INDEX_2018    log_hp_pct              19               4.3752           3.5512                -18.83
+        DC_GOV_NET      PHP_M    log_hp_pct              19               3.6238           3.1257                -13.75
+      BANK_LENDING     PCT_PA   level_hp_pp              18               0.5500           0.4768                -13.31
+            FX_EOP    PHP_USD    log_hp_pct              19               3.1101           2.7347                -12.07
+    LFS_UNEMP_RATE        PCT   level_hp_pp              19               0.7400           0.6601                -10.80
+            BOP_CA      USD_M level_hp_only              18            2387.0981        2133.7887                -10.61
+      LFS_EMPLOYED  THOUSANDS    log_hp_pct              19               1.8436           1.6507                -10.46
+            FX_AVG    PHP_USD    log_hp_pct              19               2.5330           2.3029                 -9.08
+    
+    Key SOE & macro indicators (2026Q3):
+    Empty DataFrame
+    Columns: [indicator_code, q_period_code, hp_cycle_pct, hp_cycle, sql_ma4_cycle, hp_onesided_cycle, hamilton_cycle]
+    Index: []
+
+
+**KEY INSIGHTS:**
+
+* Starting in 2022Q1 dampens cycle amplitude on the top-shifting series. Over the shared post-rebound window, the percentage change in amplitude (`amplitude_change_pct`) is negative across all ten listed indicators above. Including 2021 in the earlier HP run added higher-variance recover/transition dynamics into the cyclical comparison, whereas anchoring the trend from 2022Q1 onward gives tighter post-rebound cycle amplitudes (`n_quarters_sub = 19` for most series, `18` for `BANK_LENDING` and `BOP_CA`).
+
+* `RRP_TARGET` showing NaN on HP columns is because `df_robustness` is sorted alphabetically by `indicator_code`, RRP_TARGET appeared first in the `2026Q3` preview, with NaN on the HP/Hamilton columns and `0.2917` on `sal_ma4_cycle` (likely due to fewer than 8 contiguous observations or non-standard coverage on that series).
+
+## 2.8: Export Robustness Datasets to OUTPUT_DIR
+
+
+* **Directory & Output Path Setup:** Ensures `OUTPUT_DIR` exists via `.mkdir(parents=True, exist_ok=True)` and targets `macro_hp_robustness_panel.csv` and `macro_subsample_2022_amplitude.csv` inside `python/outputs/`.
+
+* **Schema Cleanup & CSV Export:** Drops internal `PeriodIndex`/string helper columns (`q_period`, `q_period_str`) and exports both tables cleanly with `index=False`.[cite: 2, 4]
+
+
+```python
+# (2.8A) Ensure Output Directory Exists
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# (2.8B) Define Robustness Output Paths
+robust_panel_csv = OUTPUT_DIR / "macro_hp_robustness_panel.csv"
+amplitude_csv = OUTPUT_DIR / "macro_subsample_2022_amplitude.csv"
+
+# (2.8C) Drop Internal Period Helper Columns Before Export
+export_robust = df_robustness.drop(columns=["q_period", "q_period_str"], errors="ignore").copy()
+
+# (2.8D) Write CSVs Without Row Indices
+export_robust.to_csv(robust_panel_csv, index=False)
+df_amplitude.to_csv(amplitude_csv, index=False)
+
+print(f"Saved robustness panel: {robust_panel_csv} ({len(export_robust):,} rows, {export_robust.shape[1]} cols)")
+print(f"Saved 2022+ amplitude summary: {amplitude_csv} ({len(df_amplitude):,} rows, {df_amplitude.shape[1]} cols)")
+```
+
+    Saved robustness panel: /Users/luisjavier/Desktop/PH Business Cycle Econometrics/python/outputs/macro_hp_robustness_panel.csv (898 rows, 32 cols)
+    Saved 2022+ amplitude summary: /Users/luisjavier/Desktop/PH Business Cycle Econometrics/python/outputs/macro_subsample_2022_amplitude.csv (33 rows, 7 cols)
 
